@@ -1,0 +1,21 @@
+fastapi
+uvicorn[standard]
+python-multipart
+python-dotenv
+sqlalchemy
+asyncpg
+psycopg2-binary
+ultralytics
+easyocr
+opencv-python
+Pillow
+websockets
+pandas
+openpyxl
+reportlab
+psutil
+
+# Auth / Security (Enterprise Settings)
+python-jose[cryptography]
+passlib[bcrypt]
+
