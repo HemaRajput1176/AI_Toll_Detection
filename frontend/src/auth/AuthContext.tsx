@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { api } from "../services/api";
-import { getAccessToken } from "../services/authToken";
+import { getAccessToken, setAuthTokens } from "../services/authToken";
 
 export type AuthUser = {
   username: string;
@@ -14,10 +14,13 @@ type AuthContextValue = {
   user: AuthUser | null;
   token: string | null;
   status: "loading" | "authenticated" | "unauthenticated";
-  login: (args: { username: string; password: string }) => Promise<void>;
+  login: (args: { username: string; password: string; device_id?: string; device_name?: string }) => Promise<void>;
+
   logout: () => void;
   refreshMe: () => Promise<void>;
 };
+
+
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
@@ -38,7 +41,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     try {
-      const res = await api.get<AuthUser>("/auth/me");
+      const res = await api.get<AuthUser>("/api/auth/me");
       setUser(res.data);
       setStatus("authenticated");
     } catch {
@@ -59,23 +62,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const login = async ({ username, password }: { username: string; password: string }) => {
-    // Backend uses OAuth2PasswordRequestForm fields: username/password.
-    // Send as application/x-www-form-urlencoded.
-    const body = new URLSearchParams();
-    body.set("username", username);
-    body.set("password", password);
+  const login = async ({ username, password, device_id, device_name }: { username: string; password: string; device_id?: string; device_name?: string }) => {
+    // Backend uses OAuth2PasswordRequestForm which requires application/x-www-form-urlencoded
+    const formBody = new URLSearchParams();
+    formBody.append("username", username);
+    formBody.append("password", password);
+    if (device_id) formBody.append("device_id", device_id);
+    if (device_name) formBody.append("device_name", device_name);
 
-    const res = await api.post<{ access_token: string }>("/auth/login", body.toString(), {
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    });
-
-    const accessToken = res.data.access_token;
-    window.localStorage.setItem("access_token", accessToken);
-    setToken(accessToken);
-
-    // Immediately hydrate user
-    await refreshMe();
+    const res = await api.post<{ access_token?: string; refresh_token?: string; requires_otp?: boolean; requires_email_verification?: boolean }>(
+      "/api/auth/login",
+      formBody,
+      { headers: { "Content-Type": "application/x-www-form-urlencoded" } },
+    );
+    if (res.data.access_token) {
+      setAuthTokens(res.data.access_token, res.data.refresh_token);
+      setToken(res.data.access_token);
+      await refreshMe();
+    }
+    return;
   };
 
   const logout = () => {
@@ -86,6 +91,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       window.localStorage.removeItem("access_token");
       window.localStorage.removeItem("token");
       window.localStorage.removeItem("jwt");
+      window.localStorage.removeItem("refresh_token");
       window.sessionStorage.removeItem("access_token");
     } catch {
       // ignore

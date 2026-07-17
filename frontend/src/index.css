@@ -31,14 +31,9 @@
 body {
   margin: 0;
   min-width: 320px;
-  background: #f5f7fb;
+  background: #f3f7fd;
   color: #0f172a;
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-}
-
-.dark body {
-  background: #07111f;
-  color: #e5f0ff;
 }
 
 .leaflet-container {
@@ -64,15 +59,49 @@ body {
     @apply grid gap-4;
   }
 
+  /* ── Card / Panel ──────────────────────────────────────── */
   .panel {
-    @apply rounded-lg border border-border/70 bg-card p-4 shadow-panel dark:border-border/20 dark:shadow-darkPanel;
+    @apply rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_14px_45px_rgba(15,23,42,0.06)] dark:border-slate-700/60 dark:bg-card;
   }
 
+  /* ── Typography ────────────────────────────────────────── */
   .section-title {
-    @apply text-base font-semibold text-foreground;
+    @apply text-base font-semibold text-slate-900 dark:text-white;
   }
 
   .caption {
-    @apply text-sm text-muted;
+    @apply text-sm text-slate-500 dark:text-slate-400;
+  }
+
+  /* ── Form Controls ─────────────────────────────────────── */
+  .form-input {
+    @apply w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400
+           transition focus:border-primary/50 focus:outline-none focus:ring-1 focus:ring-primary/20
+           disabled:cursor-not-allowed disabled:opacity-50
+           dark:border-slate-700/60 dark:bg-slate-800/60 dark:text-white dark:placeholder:text-slate-500
+           dark:focus:border-primary/60 dark:focus:ring-primary/20;
+  }
+
+  .form-select {
+    @apply w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900
+           transition focus:border-primary/50 focus:outline-none focus:ring-1 focus:ring-primary/20
+           disabled:cursor-not-allowed disabled:opacity-50
+           dark:border-slate-700/60 dark:bg-slate-800/60 dark:text-white
+           dark:focus:border-primary/60 dark:focus:ring-primary/20;
+  }
+
+  /* ── Stat Tile ─────────────────────────────────────────── */
+  .stat-tile {
+    @apply rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700/60 dark:bg-slate-800/40;
+  }
+
+  /* ── Overline label ────────────────────────────────────── */
+  .overline {
+    @apply text-[10px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500;
+  }
+
+  /* ── Page header gradient bar ──────────────────────────── */
+  .page-hero {
+    @apply rounded-2xl bg-[linear-gradient(135deg,#0f172a_0%,#1e3a8a_100%)] p-6 text-white shadow-[0_18px_60px_rgba(15,23,42,0.18)];
   }
 }

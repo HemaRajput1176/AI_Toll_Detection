@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { createAlertRule, fetchAlertsMeta, fetchPlazas } from "../../../services/api";
+import { createAlertRule, fetchAlertPlazas, fetchAlertsMeta } from "../../../services/api";
 import type { AlertRule, RuleCondition } from "../../../types";
 import { useAlertsQuickActions } from "../../../context/AlertsQuickActionsContext";
 import { Button } from "../../ui/Button";
@@ -28,7 +28,7 @@ export function CreateAlertRuleModal() {
   const open = activeModal === "create-rule";
 
   const { data: meta } = useQuery({ queryKey: ["alerts-meta"], queryFn: fetchAlertsMeta, enabled: open });
-  const { data: plazas = [] } = useQuery({ queryKey: ["plazas"], queryFn: fetchPlazas, enabled: open });
+  const { data: plazas = [] } = useQuery<{ name: string; lanes: number }[]>({ queryKey: ["plazas"], queryFn: fetchAlertPlazas, enabled: open });
 
   const [form, setForm] = useState<AlertRule>({
     name: "",

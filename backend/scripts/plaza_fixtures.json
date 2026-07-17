@@ -1,0 +1,56 @@
+[
+  {
+    "name": "Dhaula Kuan Plaza",
+    "plaza_uid": "PLZ-DK01",
+    "state": "Delhi",
+    "city": "New Delhi",
+    "highway_name": "NH-48",
+    "latitude": 28.5937,
+    "longitude": 77.1612,
+    "status": "Online",
+    "manager": "Rajesh Kumar",
+    "contact_name": "Amit Sharma",
+    "contact_phone": "+91-9876543210",
+    "contact_email": "amit.sharma@example.com",
+    "total_lanes": 6,
+    "active_lanes": 5,
+    "total_vehicles": 124850,
+    "total_revenue": 8450000,
+    "total_fraud_cases": 124,
+    "active_alerts": 11,
+    "lanes": [
+      { "lane_uid": "LANE-DK-1", "lane_number": "1", "lane_type": "FASTag Lane", "status": "Open", "operator": "Neha", "queue_length": 6, "average_waiting_time": 1.8, "is_active": true },
+      { "lane_uid": "LANE-DK-2", "lane_number": "2", "lane_type": "FASTag Lane", "status": "Open", "operator": "Sanjay", "queue_length": 4, "average_waiting_time": 1.1, "is_active": true },
+      { "lane_uid": "LANE-DK-3", "lane_number": "3", "lane_type": "Cash Lane", "status": "Open", "operator": "Pooja", "queue_length": 12, "average_waiting_time": 4.5, "is_active": true },
+      { "lane_uid": "LANE-DK-4", "lane_number": "4", "lane_type": "VIP Lane", "status": "Open", "operator": "Vikram", "queue_length": 2, "average_waiting_time": 0.9, "is_active": true },
+      { "lane_uid": "LANE-DK-5", "lane_number": "5", "lane_type": "Emergency Lane", "status": "Maintenance", "operator": "N/A", "queue_length": 0, "average_waiting_time": 0, "is_active": false }
+    ]
+  },
+  {
+    "name": "Badarpur Border Plaza",
+    "plaza_uid": "PLZ-BB02",
+    "state": "Delhi",
+    "city": "New Delhi",
+    "highway_name": "NH-19",
+    "latitude": 28.4852,
+    "longitude": 77.3037,
+    "status": "Online",
+    "manager": "Kavita Singh",
+    "contact_name": "Deepak Yadav",
+    "contact_phone": "+91-9811122233",
+    "contact_email": "deepak.yadav@example.com",
+    "total_lanes": 8,
+    "active_lanes": 7,
+    "total_vehicles": 189420,
+    "total_revenue": 12150000,
+    "total_fraud_cases": 212,
+    "active_alerts": 18,
+    "lanes": [
+      { "lane_uid": "LANE-BB-1", "lane_number": "1", "lane_type": "FASTag Lane", "status": "Open", "operator": "Ritu", "queue_length": 9, "average_waiting_time": 2.4, "is_active": true },
+      { "lane_uid": "LANE-BB-2", "lane_number": "2", "lane_type": "FASTag Lane", "status": "Open", "operator": "Arun", "queue_length": 17, "average_waiting_time": 5.8, "is_active": true },
+      { "lane_uid": "LANE-BB-3", "lane_number": "3", "lane_type": "Cash Lane", "status": "Open", "operator": "Meena", "queue_length": 14, "average_waiting_time": 4.9, "is_active": true },
+      { "lane_uid": "LANE-BB-4", "lane_number": "4", "lane_type": "VIP Lane", "status": "Closed", "operator": "Aman", "queue_length": 0, "average_waiting_time": 0, "is_active": false },
+      { "lane_uid": "LANE-BB-5", "lane_number": "5", "lane_type": "Emergency Lane", "status": "Open", "operator": "N/A", "queue_length": 1, "average_waiting_time": 0.2, "is_active": true }
+    ]
+  }
+]

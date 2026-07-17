@@ -77,9 +77,18 @@ class User(Base):
 
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+    disabled_reason = Column(String(255), nullable=True)
 
     # Relationship removed until proper user-role association exists.
     roles = []
+
+    @property
+    def email_verified(self) -> bool:
+        return True
+
+    @email_verified.setter
+    def email_verified(self, value: bool):
+        pass
 
 
 class Role(Base):
@@ -133,6 +142,27 @@ class UserSession(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     last_seen_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
 
+    device = Column(String(128), nullable=True)
+    operating_system = Column(String(128), nullable=True)
+    browser = Column(String(128), nullable=True)
+    approximate_location = Column(String(255), nullable=True, default="Unknown Location")
+    current_page = Column(String(128), nullable=True, default="/dashboard")
+    session_status = Column(String(50), nullable=True, default="Online")
+
+    @property
+    def device_id(self):
+        return f"DEV-SES-{self.id}"
+
+    @property
+    def device_name(self):
+        return self.device or self.browser or "Unknown Device"
+
+    @property
+    def location(self):
+        return self.approximate_location or "Unknown Location"
+
+
+
 
 class LoginHistory(Base):
     __tablename__ = "login_history"
@@ -170,6 +200,16 @@ class AuditLog(Base):
     browser = Column(String(128), nullable=True)
     operating_system = Column(String(128), nullable=True)
     device = Column(String(128), nullable=True)
+
+    severity = Column(String(50), nullable=True, default="info")
+    description = Column(Text, nullable=True)
+    camera_id = Column(Integer, nullable=True)
+    camera_name = Column(String(128), nullable=True)
+    vehicle_number = Column(String(64), nullable=True)
+    plaza_name = Column(String(128), nullable=True)
+    status = Column(String(50), nullable=True, default="success")
+    metadata_json = Column("metadata", JSONB, nullable=True)
+
 
 
 class CameraSetting(Base):
@@ -325,4 +365,22 @@ class NotificationModelConfig(Base):
     id = Column(Integer, primary_key=True, index=True)
 
     config = Column(JSONB, nullable=False, server_default="{}")
+
+
+class SystemConfiguration(Base):
+    __tablename__ = "system_configurations"
+
+    key = Column(String(128), primary_key=True, index=True)
+    value = Column(JSONB, nullable=False)
+
+
+
+class SeoConsoleMetric(Base):
+    __tablename__ = "seo_console_metrics"
+
+    id = Column(Integer, primary_key=True, index=True)
+    metric_type = Column(String(50), nullable=False, index=True)
+    key = Column(String(50), nullable=False)
+    value1 = Column(Float, nullable=False)
+    value2 = Column(Float, nullable=True)
 

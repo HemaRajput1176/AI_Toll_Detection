@@ -46,3 +46,16 @@ export function getAccessToken(): string | null {
   return null;
 }
 
+export function getRefreshToken(): string | null {
+  try {
+    return window.localStorage.getItem("refresh_token");
+  } catch {
+    return null;
+  }
+}
+
+export function setAuthTokens(accessToken: string, refreshToken?: string | null) {
+  window.localStorage.setItem("access_token", accessToken);
+  if (refreshToken) window.localStorage.setItem("refresh_token", refreshToken);
+}
+

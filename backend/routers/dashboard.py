@@ -101,12 +101,57 @@ def get_dashboard(db: Session = Depends(get_db)):
             for row in plaza_rows
         ]
 
+        plaza_count = db.execute(text("SELECT COUNT(*) FROM plazas")).scalar() or 0
+        online_plazas = db.execute(text("SELECT COUNT(*) FROM plazas WHERE status = 'Online'")).scalar() or 0
+        offline_plazas = db.execute(text("SELECT COUNT(*) FROM plazas WHERE status != 'Online' OR status IS NULL")).scalar() or 0
+        total_active_lanes = db.execute(text("SELECT COUNT(*) FROM lanes WHERE is_active OR status = 'Open'")).scalar() or 0
+        congested_lanes = db.execute(text("SELECT COUNT(*) FROM lanes WHERE COALESCE(queue_length, 0) >= 15")).scalar() or 0
+        highest_revenue_plaza = db.execute(
+            text(
+                """
+                SELECT name, total_revenue
+                FROM plazas
+                ORDER BY COALESCE(total_revenue, 0) DESC, name ASC
+                LIMIT 1
+                """
+            )
+        ).fetchone()
+        highest_fraud_plaza = db.execute(
+            text(
+                """
+                SELECT name, total_fraud_cases
+                FROM plazas
+                ORDER BY COALESCE(total_fraud_cases, 0) DESC, name ASC
+                LIMIT 1
+                """
+            )
+        ).fetchone()
+
         return {
             "metrics": metrics,
             "revenueTrend": revenue_trend,
             "fraudCategories": fraud_categories,
             "tollMarkers": toll_markers,
+            "plazaStats": {
+                "total_plazas": plaza_count,
+                "online_plazas": online_plazas,
+                "offline_plazas": offline_plazas,
+                "total_active_lanes": total_active_lanes,
+                "congested_lanes": congested_lanes,
+                "highest_revenue_plaza": {
+                    "name": highest_revenue_plaza.name,
+                    "total_revenue": float(highest_revenue_plaza.total_revenue or 0),
+                }
+                if highest_revenue_plaza
+                else None,
+                "highest_fraud_plaza": {
+                    "name": highest_fraud_plaza.name,
+                    "total_fraud_cases": int(highest_fraud_plaza.total_fraud_cases or 0),
+                }
+                if highest_fraud_plaza
+                else None,
+            },
         }
     except Exception as e:
         print(f"Error fetching dashboard data: {e}")
-        return {"metrics": [], "revenueTrend": [], "fraudCategories": [], "tollMarkers": []}
+        return {"metrics": [], "revenueTrend": [], "fraudCategories": [], "tollMarkers": [], "plazaStats": None}

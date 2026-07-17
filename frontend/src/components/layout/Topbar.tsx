@@ -1,16 +1,15 @@
-import { Bell, ChevronLeft, ChevronRight, Mic, Moon, Search, Settings2, Sun } from "lucide-react";
+import { Bell, ChevronLeft, ChevronRight, Mic, Search, Settings2 } from "lucide-react";
 import type { ReactNode, KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useState, useEffect, useRef } from "react";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import { useLocation, useNavigate } from "react-router-dom";
 import { navItems } from "../../routes/routes";
-import { useTheme } from "../../hooks/useTheme";
-import { Button } from "../ui/Button";
-import { Badge } from "../ui/Badge";
-import { fetchSearchSuggestions, saveSearchHistory, fetchUnreadNotificationsCount } from "../../services/api";
+import { fetchNotifications, fetchSearchSuggestions, saveSearchHistory, fetchUnreadNotificationsCount } from "../../services/api";
 import type { SearchSuggestion } from "../../types";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { NotificationDrawer } from "../notifications/NotificationDrawer";
+import { NotificationCenter } from "../notifications/NotificationCenter";
+import { useAuth } from "../../auth/AuthContext";
+import { cn } from "../ui/utils";
 
 type TopbarProps = {
   collapsed: boolean;
@@ -18,30 +17,44 @@ type TopbarProps = {
   children?: ReactNode;
 };
 
+// ── Live Clock ────────────────────────────────────────────────────────────────
+
 function LiveClock() {
   const [now, setNow] = useState(new Date());
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(id);
   }, []);
-  const timeStr = now.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true });
-  const dateStr = now.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+  const timeStr = now.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true });
+  const dateStr = now.toLocaleDateString("en-IN", { weekday: "short", day: "2-digit", month: "short" });
   return (
-    <div className="hidden flex-col items-end lg:flex">
-      <span className="text-sm font-bold tabular-nums">{timeStr}</span>
-      <span className="text-[10px] text-slate-500">{dateStr}</span>
+    <div className="hidden flex-col items-end leading-none lg:flex">
+      <span
+        style={{
+          fontSize: "12.5px",
+          fontWeight: 700,
+          color: "#0F172A",
+          fontVariantNumeric: "tabular-nums",
+          letterSpacing: "0.01em",
+          lineHeight: 1.3,
+        }}
+      >
+        {timeStr}
+      </span>
+      <span style={{ fontSize: "10px", color: "#94A3B8", marginTop: "2px", letterSpacing: "0.02em" }}>
+        {dateStr}
+      </span>
     </div>
   );
 }
 
-function isSpeechRecognitionAvailable() {
-  if (typeof window === "undefined") {
-    return false;
-  }
+// ── Divider ───────────────────────────────────────────────────────────────────
 
-  const win = window as any;
-  return Boolean(win.SpeechRecognition || win.webkitSpeechRecognition);
+function VDivider() {
+  return <div style={{ width: "1px", height: "24px", background: "#E2E8F0", flexShrink: 0 }} />;
 }
+
+// ── Page meta maps ────────────────────────────────────────────────────────────
 
 const pagePlaceholders: Record<string, string> = {
   "/": "Search by Vehicle / FASTag / Plate No.",
@@ -51,31 +64,33 @@ const pagePlaceholders: Record<string, string> = {
   "/maps-analytics": "Search by Vehicle / FASTag / Plate No. / Plaza",
   "/investigation": "Search by Case ID / Vehicle / FASTag / Plate No.",
   "/alerts": "Search by Vehicle / FASTag / Plate No. / Alert ID",
-  "/system-health": "Search platform health metrics by service, database, and uptime",
+  "/system-health": "Search platform health metrics...",
   "/reports": "Search by Report / Date / Category",
   "/settings": "Search by setting or preference key...",
 };
 
 const subtitles: Record<string, string> = {
-  "/": "AI-powered toll fraud analytics and executive summary",
-  "/live-monitoring": "Real-time monitoring of toll plazas, lanes, and FASTag transactions",
-  "/fraud-detection": "AI-powered fraud detection and case management",
-  "/vehicle-intelligence": "AI-powered vehicle profiling, behavior analysis and risk assessment",
-  "/maps-analytics": "Geospatial insights and advanced analytics for toll fraud monitoring",
-  "/investigation": "Manage cases, review evidence and track investigation progress",
-  "/alerts": "Real-time alert monitoring and intelligent notifications",
-  "/system-health": "Backend service and server health for the deployed toll platform",
-  "/reports": "Generate, view and export comprehensive reports",
-  "/settings": "Configure your theme, notifications, and application preferences",
+  "/": "AI-powered toll fraud analytics",
+  "/live-monitoring": "Real-time toll plaza monitoring",
+  "/fraud-detection": "AI-powered fraud detection",
+  "/vehicle-intelligence": "Vehicle profiling & risk assessment",
+  "/maps-analytics": "Geospatial insights & advanced analytics",
+  "/investigation": "Case management & investigation",
+  "/alerts": "Real-time alert monitoring",
+  "/system-health": "Backend service & server health",
+  "/reports": "Generate, view & export reports",
+  "/settings": "Platform preferences & configuration",
 };
+
+// ── Topbar Component ──────────────────────────────────────────────────────────
 
 export function Topbar({ collapsed, onToggleCollapse, children }: TopbarProps) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const { theme, toggleTheme, setTheme } = useTheme();
+  const { user } = useAuth();
   const navItem = navItems.find((item) => item.path === pathname);
   const title = navItem?.title ?? "Executive Dashboard";
-  const placeholder = pagePlaceholders[pathname] ?? "Search...";
+  const placeholder = pagePlaceholders[pathname] ?? "Search cameras, lanes, vehicles...";
 
   const [searchText, setSearchText] = useState("");
   const [debouncedText, setDebouncedText] = useState("");
@@ -84,22 +99,58 @@ export function Topbar({ collapsed, onToggleCollapse, children }: TopbarProps) {
   const [activeIndex, setActiveIndex] = useState(-1);
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
   const [voiceActive, setVoiceActive] = useState(false);
-  // Drawer closed by default in normal operation
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [badgeBump, setBadgeBump] = useState(false);
+  const [criticalPulse, setCriticalPulse] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [searchFocused, setSearchFocused] = useState(false);
   const searchRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const profileRef = useRef<HTMLDivElement>(null);
 
   const queryClient = useQueryClient();
-  const { data: unreadResp } = useQuery({ queryKey: ["notifications", "unread_count"], queryFn: fetchUnreadNotificationsCount, staleTime: 1000 * 10 });
+  const { data: unreadResp } = useQuery({
+    queryKey: ["notifications", "unread_count"],
+    queryFn: fetchUnreadNotificationsCount,
+    staleTime: 1000 * 10,
+  });
+  const { data: notificationPreview = [] } = useQuery({
+    queryKey: ["notifications", "preview"],
+    queryFn: () => fetchNotifications(25, 0),
+    staleTime: 1000 * 15,
+  });
   const unread = (unreadResp as { unread?: number } | undefined)?.unread ?? 0;
 
   useEffect(() => {
-    const saved = window.localStorage.getItem("search-history");
-    if (saved) {
-      setRecentSearches(JSON.parse(saved));
+    const previous = Number(window.localStorage.getItem("topbar-unread-count") ?? "0");
+    if (unread > previous) {
+      setBadgeBump(true);
+      window.setTimeout(() => setBadgeBump(false), 700);
     }
+    setCriticalPulse(
+      notificationPreview.some(
+        (item) =>
+          item.status === "unread" &&
+          (String(item.priority ?? "").toLowerCase().includes("critical") || String(item.category ?? "").toLowerCase().includes("security")),
+      ),
+    );
+    window.localStorage.setItem("topbar-unread-count", String(unread));
+  }, [unread, notificationPreview]);
+
+  const avatarInitials = (user?.username ?? "A")
+    .split(" ")
+    .map((w) => w[0])
+    .join("")
+    .toUpperCase()
+    .slice(0, 2);
+
+  // Load recent searches
+  useEffect(() => {
+    const saved = window.localStorage.getItem("search-history");
+    if (saved) setRecentSearches(JSON.parse(saved));
   }, []);
 
+  // Keyboard shortcuts
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
@@ -115,24 +166,25 @@ export function Topbar({ collapsed, onToggleCollapse, children }: TopbarProps) {
       if (event.key === "Escape") {
         setOpen(false);
         setActiveIndex(-1);
+        setProfileOpen(false);
       }
     };
-
     window.addEventListener("keydown", handleShortcut);
     return () => window.removeEventListener("keydown", handleShortcut);
   }, []);
 
+  // Debounce search
   useEffect(() => {
     const timeout = window.setTimeout(() => setDebouncedText(searchText.trim()), 300);
     return () => window.clearTimeout(timeout);
   }, [searchText]);
 
+  // Fetch suggestions
   useEffect(() => {
     if (!debouncedText) {
       setSuggestions([]);
       return;
     }
-
     let canceled = false;
     fetchSearchSuggestions(debouncedText)
       .then((data) => {
@@ -150,11 +202,15 @@ export function Topbar({ collapsed, onToggleCollapse, children }: TopbarProps) {
     };
   }, [debouncedText]);
 
+  // Click outside to close search
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (!searchRef.current?.contains(event.target as Node)) {
         setOpen(false);
         setActiveIndex(-1);
+      }
+      if (!profileRef.current?.contains(event.target as Node)) {
+        setProfileOpen(false);
       }
     };
     window.addEventListener("mousedown", handleClickOutside);
@@ -179,7 +235,7 @@ export function Topbar({ collapsed, onToggleCollapse, children }: TopbarProps) {
     try {
       await saveSearchHistory(normalized);
     } catch {
-      // ignore history save failures
+      // ignore
     }
     navigate(`/search?q=${encodeURIComponent(normalized)}`);
   };
@@ -226,162 +282,513 @@ export function Topbar({ collapsed, onToggleCollapse, children }: TopbarProps) {
   const hasSuggestions = open && (suggestions.length > 0 || recentSearches.length > 0);
 
   return (
-    <header className="sticky top-0 z-20 border-b border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-[#0d1b2e]">
-      <div className="flex h-14 items-center gap-3 px-4">
-        {/* Mobile menu */}
+    <>
+      <header
+        style={{
+          position: "sticky",
+          top: 0,
+          zIndex: 20,
+          height: "64px",
+          background: "rgba(255,255,255,0.92)",
+          backdropFilter: "blur(18px)",
+          borderBottom: "1px solid rgba(226,232,240,0.8)",
+          boxShadow: "0 4px 24px rgba(15,23,42,0.05)",
+          display: "flex",
+          alignItems: "center",
+          padding: "0 20px",
+          gap: "0",
+          fontFamily: "'Inter','Segoe UI',system-ui,sans-serif",
+        }}
+      >
+        {/* ── Mobile hamburger (slot) ── */}
         {children}
 
-        {/* Sidebar toggle */}
-        <Button className="hidden lg:inline-flex" variant="outline" size="icon" onClick={onToggleCollapse} aria-label="Toggle sidebar">
-          {collapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
-        </Button>
+        {/* ── Collapse toggle ── */}
+        <motion.button
+          whileHover={{ scale: 1.06 }}
+          whileTap={{ scale: 0.95 }}
+          onClick={onToggleCollapse}
+          aria-label="Toggle sidebar"
+          className="hidden lg:flex"
+          style={{
+            width: "34px",
+            height: "34px",
+            borderRadius: "9px",
+            border: "1px solid #E2E8F0",
+            background: "#F8FAFC",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            cursor: "pointer",
+            color: "#64748B",
+            flexShrink: 0,
+            transition: "all 0.18s ease",
+            marginRight: "14px",
+          }}
+        >
+          {collapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
+        </motion.button>
 
-        {/* Page title */}
-        <div className="min-w-0 hidden lg:block">
-          <h1 className="truncate text-base font-bold leading-tight">{title}</h1>
-          <p className="truncate text-[11px] text-slate-500">{subtitles[pathname] ?? ""}</p>
+        {/* ── Page title ── */}
+        <div className="hidden min-w-0 shrink-0 lg:block" style={{ marginRight: "20px" }}>
+          <h1
+            style={{
+              fontSize: "14px",
+              fontWeight: 700,
+              color: "#0F172A",
+              lineHeight: 1.25,
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              maxWidth: "200px",
+            }}
+          >
+            {title}
+          </h1>
+          <p
+            style={{
+              fontSize: "10.5px",
+              color: "#94A3B8",
+              marginTop: "1px",
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              maxWidth: "200px",
+            }}
+          >
+            {subtitles[pathname] ?? ""}
+          </p>
         </div>
 
-        {/* Search — center */}
-        <div className="relative mx-auto hidden w-full max-w-2xl md:block" ref={searchRef}>
-          <div className="flex h-11 w-full items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-3 shadow-sm transition duration-200 focus-within:border-primary dark:border-slate-700 dark:bg-slate-900/70">
-            <Search size={18} className="text-slate-400" />
+        {/* ── Search bar (centered) ── */}
+        <div
+          ref={searchRef}
+          style={{
+            position: "relative",
+            width: "420px",
+            maxWidth: "420px",
+            flexShrink: 0,
+            margin: "0 auto",
+          }}
+          className="hidden md:block"
+        >
+          <div
+            style={{
+              display: "flex",
+              height: "40px",
+              alignItems: "center",
+              gap: "8px",
+              borderRadius: "12px",
+              border: searchFocused ? "1.5px solid #93C5FD" : "1.5px solid #E2E8F0",
+              boxShadow: searchFocused ? "0 0 0 3px rgba(59,130,246,0.1)" : "none",
+              background: searchFocused ? "#FFFFFF" : "#F8FAFC",
+              padding: "0 12px",
+              transition: "all 0.2s ease",
+            }}
+          >
+            <Search size={15} style={{ color: "#94A3B8", flexShrink: 0 }} />
             <input
               ref={inputRef}
-              className="w-full bg-transparent text-sm text-slate-700 outline-none placeholder:text-slate-400 dark:text-slate-100"
+              style={{
+                flex: 1,
+                background: "transparent",
+                border: "none",
+                outline: "none",
+                fontSize: "13px",
+                color: "#1E293B",
+                fontFamily: "inherit",
+              }}
               placeholder={placeholder}
               value={searchText}
-              onFocus={() => setOpen(true)}
+              onFocus={() => { setOpen(true); setSearchFocused(true); }}
+              onBlur={() => setSearchFocused(false)}
               onChange={(event) => setSearchText(event.target.value)}
               onKeyDown={handleKeyDown}
               aria-label="Global search"
             />
-            <Button variant="ghost" size="icon" onClick={() => performSearch(searchText)} aria-label="Search">
-              <Search size={16} />
-            </Button>
-            <Button
-              variant={voiceActive ? "primary" : "outline"}
-              size="icon"
+            {/* Voice */}
+            <motion.button
+              whileHover={{ scale: 1.08 }}
+              whileTap={{ scale: 0.92 }}
               onClick={startVoiceSearch}
-              aria-label="Voice search"
+              title="Voice search"
+              style={{
+                background: voiceActive ? "#DBEAFE" : "none",
+                border: "none",
+                cursor: "pointer",
+                color: voiceActive ? "#3B82F6" : "#94A3B8",
+                display: "flex",
+                padding: "3px",
+                borderRadius: "6px",
+                transition: "all 0.15s ease",
+              }}
             >
-              <Mic size={16} />
-            </Button>
-            <Button variant="outline" size="icon" onClick={() => setSearchText("")} aria-label="Clear search">
-              <Settings2 size={16} className="transform rotate-45" />
-            </Button>
+              <Mic size={14} />
+            </motion.button>
+            {/* Ctrl+K badge */}
+            <span
+              style={{
+                fontSize: "10px",
+                fontWeight: 600,
+                color: "#94A3B8",
+                background: "#F1F5F9",
+                border: "1px solid #E2E8F0",
+                borderRadius: "5px",
+                padding: "1px 5px",
+                whiteSpace: "nowrap",
+                letterSpacing: "0.02em",
+                flexShrink: 0,
+              }}
+            >
+              ⌘K
+            </span>
           </div>
 
-          {hasSuggestions && (
-            <motion.div
-              initial={{ opacity: 0, y: -8 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="absolute left-0 right-0 z-50 mt-2 max-h-[320px] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl dark:border-slate-700 dark:bg-slate-950"
-            >
-              <div className="space-y-2 p-3">
-                {suggestions.length > 0 ? (
-                  suggestions.map((item, index) => (
-                    <button
-                      key={`${item.type}-${item.value}-${index}`}
-                      className={
-                        `flex w-full items-start gap-3 rounded-2xl px-3 py-2 text-left transition ${
-                          index === activeIndex ? "bg-slate-100 dark:bg-slate-800" : "hover:bg-slate-100 dark:hover:bg-slate-900"
-                        }`
-                      }
-                      onMouseDown={() => performSearch(item.value)}
-                      onMouseEnter={() => setActiveIndex(index)}
-                    >
-                      <span className="text-xl">{item.icon}</span>
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">{item.label}</p>
-                        <p className="truncate text-xs text-slate-500 dark:text-slate-400">{item.subtitle || item.type}</p>
-                      </div>
-                    </button>
-                  ))
-                ) : (
-                  <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-400">
-                    No live suggestions found. Try a vehicle number, FASTag, or transaction ID.
+          {/* Suggestions dropdown */}
+          <AnimatePresence>
+            {hasSuggestions && (
+              <motion.div
+                initial={{ opacity: 0, y: -6, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -6, scale: 0.98 }}
+                transition={{ duration: 0.15 }}
+                style={{
+                  position: "absolute",
+                  left: 0,
+                  right: 0,
+                  zIndex: 50,
+                  marginTop: "6px",
+                  maxHeight: "310px",
+                  overflowY: "auto",
+                  borderRadius: "14px",
+                  border: "1px solid #E2E8F0",
+                  background: "#FFFFFF",
+                  boxShadow: "0 20px 60px rgba(15,23,42,0.12)",
+                }}
+              >
+                <div style={{ padding: "8px" }}>
+                  {suggestions.length > 0 ? (
+                    suggestions.map((item, index) => (
+                      <button
+                        key={`${item.type}-${item.value}-${index}`}
+                        style={{
+                          display: "flex",
+                          width: "100%",
+                          alignItems: "center",
+                          gap: "10px",
+                          padding: "8px 10px",
+                          borderRadius: "10px",
+                          border: "none",
+                          cursor: "pointer",
+                          background: index === activeIndex ? "#F1F5F9" : "transparent",
+                          textAlign: "left",
+                          fontFamily: "inherit",
+                          transition: "background 0.12s ease",
+                        }}
+                        onMouseDown={() => performSearch(item.value)}
+                        onMouseEnter={() => setActiveIndex(index)}
+                      >
+                        <span style={{ fontSize: "18px", flexShrink: 0 }}>{item.icon}</span>
+                        <div style={{ minWidth: 0 }}>
+                          <p style={{ fontSize: "13px", fontWeight: 600, color: "#0F172A", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                            {item.label}
+                          </p>
+                          <p style={{ fontSize: "11px", color: "#64748B", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                            {item.subtitle || item.type}
+                          </p>
+                        </div>
+                      </button>
+                    ))
+                  ) : (
+                    <div style={{ padding: "12px 10px", fontSize: "13px", color: "#64748B" }}>
+                      No live suggestions. Try a vehicle number, FASTag, or transaction ID.
+                    </div>
+                  )}
+                </div>
+
+                {recentSearches.length > 0 && (
+                  <div style={{ borderTop: "1px solid #F1F5F9", padding: "8px 10px 10px" }}>
+                    <p style={{ fontSize: "10px", fontWeight: 700, color: "#94A3B8", textTransform: "uppercase", letterSpacing: "0.15em", marginBottom: "6px" }}>
+                      Recent searches
+                    </p>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                      {recentSearches.map((query) => (
+                        <button
+                          key={query}
+                          style={{
+                            borderRadius: "20px",
+                            border: "1px solid #E2E8F0",
+                            background: "#F8FAFC",
+                            padding: "3px 10px",
+                            fontSize: "11.5px",
+                            color: "#334155",
+                            cursor: "pointer",
+                            fontFamily: "inherit",
+                            transition: "all 0.12s ease",
+                          }}
+                          onMouseDown={() => performSearch(query)}
+                        >
+                          {query}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 )}
-              </div>
-
-              {recentSearches.length > 0 && (
-                <div className="border-t border-slate-100 px-3 py-3 dark:border-slate-800">
-                  <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-400">Recent searches</p>
-                  <div className="flex flex-wrap gap-2">
-                    {recentSearches.map((query) => (
-                      <button
-                        key={query}
-                        className="rounded-full border border-slate-200 bg-slate-100 px-3 py-1 text-xs text-slate-700 hover:bg-slate-200 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                        onMouseDown={() => performSearch(query)}
-                      >
-                        {query}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </motion.div>
-          )}
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
 
-        {/* Right side */}
-        <div className="ml-auto flex items-center gap-2">
-          {/* Live badge */}
-          <span className="hidden items-center gap-1.5 rounded-full border border-green-300 bg-green-50 px-2.5 py-1 text-xs font-semibold text-green-600 dark:border-green-600/40 dark:bg-green-900/20 dark:text-green-400 sm:flex">
-            <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-green-500" />
+        {/* ── Right Actions Group ── */}
+        <div
+          style={{
+            marginLeft: "auto",
+            display: "flex",
+            alignItems: "center",
+            gap: "10px",
+            flexShrink: 0,
+          }}
+        >
+          {/* Settings quick action */}
+          <motion.button
+            whileHover={{ scale: 1.06 }}
+            whileTap={{ scale: 0.92 }}
+            title="Settings"
+            onClick={() => navigate("/settings")}
+            style={iconBtnStyle}
+            className="hidden sm:flex"
+          >
+            <Settings2 size={15} />
+          </motion.button>
+
+          <VDivider />
+
+          {/* Live status pill */}
+          <span
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "5px",
+              height: "30px",
+              padding: "0 10px",
+              borderRadius: "20px",
+              border: "1px solid rgba(34,197,94,0.2)",
+              background: "rgba(34,197,94,0.07)",
+              fontSize: "11px",
+              fontWeight: 600,
+              color: "#16A34A",
+              whiteSpace: "nowrap",
+              flexShrink: 0,
+            }}
+            className="hidden sm:flex"
+          >
+            <span
+              style={{
+                width: "6px",
+                height: "6px",
+                borderRadius: "50%",
+                background: "#22C55E",
+                display: "inline-block",
+                flexShrink: 0,
+                animation: "topbar-pulse 2s ease-in-out infinite",
+              }}
+            />
             Live
           </span>
 
-          {/* Clock */}
+          <VDivider />
+
+          {/* Live clock */}
           <LiveClock />
 
+          <VDivider />
+
           {/* Notifications */}
-          <div className="relative">
-            <Button
-              variant="outline"
-              size="icon"
-              className="relative"
+          <div style={{ position: "relative" }}>
+            <motion.button
+              whileHover={{ scale: 1.06 }}
+              whileTap={{ scale: 0.92 }}
               aria-label="Notifications"
               onClick={() => {
                 setDrawerOpen((s) => !s);
                 queryClient.invalidateQueries({ queryKey: ["notifications", "unread_count"] });
               }}
+              style={iconBtnStyle}
             >
-              <Bell size={16} />
-            </Button>
+              <motion.span animate={badgeBump ? { scale: [1, 1.25, 1] } : { scale: 1 }} transition={{ duration: 0.55 }}>
+                <Bell size={15} />
+              </motion.span>
+            </motion.button>
             {unread > 0 && (
-              <span className="absolute -right-1 -top-1 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold text-white">{unread}</span>
+              <motion.span
+                initial={false}
+                animate={criticalPulse ? { scale: [1, 1.12, 1], boxShadow: ["0 0 0 0 rgba(239,68,68,0.0)", "0 0 0 6px rgba(239,68,68,0.08)", "0 0 0 0 rgba(239,68,68,0.0)"] } : { scale: 1 }}
+                transition={criticalPulse ? { duration: 1.8, repeat: Infinity, repeatDelay: 0.7 } : { duration: 0.2 }}
+                style={{
+                  position: "absolute",
+                  top: "-3px",
+                  right: "-3px",
+                  minWidth: "16px",
+                  height: "16px",
+                  borderRadius: "10px",
+                  background: "#EF4444",
+                  color: "#fff",
+                  fontSize: "9px",
+                  fontWeight: 700,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  padding: "0 3px",
+                  border: "2px solid #fff",
+                }}
+              >
+                {unread}
+              </motion.span>
             )}
           </div>
-          <NotificationDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} />
+          <NotificationCenter open={drawerOpen} onClose={() => setDrawerOpen(false)} />
 
-          {/* Theme toggle */}
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={() => toggleTheme()}
-              aria-label="Toggle theme"
+          {/* Profile */}
+          <div style={{ position: "relative" }} ref={profileRef}>
+            <motion.button
+              whileHover={{ scale: 1.03 }}
+              whileTap={{ scale: 0.97 }}
+              onClick={() => setProfileOpen((v) => !v)}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "8px",
+                background: "none",
+                border: "none",
+                cursor: "pointer",
+                padding: "4px 6px",
+                borderRadius: "10px",
+                transition: "background 0.15s ease",
+              }}
+              className="topbar-profile-btn"
             >
-              {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
-            </Button>
-            <div className="hidden items-center gap-2 sm:flex">
-              <Button variant={theme === "light" ? "primary" : "outline"} size="sm" onClick={() => setTheme("light")}>Light</Button>
-              <Button variant={theme === "dark" ? "primary" : "outline"} size="sm" onClick={() => setTheme("dark")}>Dark</Button>
-            </div>
-          </div>
+              {/* Avatar circle */}
+              <div
+                style={{
+                  width: "34px",
+                  height: "34px",
+                  borderRadius: "50%",
+                  background: "linear-gradient(135deg, #1D4ED8 0%, #2563EB 100%)",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  fontSize: "11px",
+                  fontWeight: 700,
+                  color: "#fff",
+                  flexShrink: 0,
+                  boxShadow: "0 2px 8px rgba(37,99,235,0.25)",
+                }}
+              >
+                {avatarInitials}
+              </div>
+              {/* Name + role */}
+              <div className="hidden xl:flex" style={{ flexDirection: "column", alignItems: "flex-start", lineHeight: 1 }}>
+                <span style={{ fontSize: "12px", fontWeight: 600, color: "#0F172A", whiteSpace: "nowrap" }}>
+                  {user?.username ?? "Admin"}
+                </span>
+                <span style={{ fontSize: "10px", color: "#22C55E", marginTop: "2px", fontWeight: 500 }}>
+                  Online
+                </span>
+              </div>
+            </motion.button>
 
-          {/* Admin */}
-          <div className="hidden items-center gap-2 sm:flex">
-            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-blue-700 text-xs font-bold text-white">A</div>
-            <div className="hidden flex-col xl:flex">
-              <span className="text-xs font-semibold leading-tight">Admin</span>
-              <span className="text-[10px] text-green-500">● Online</span>
-            </div>
+            {/* Profile Dropdown */}
+            <AnimatePresence>
+              {profileOpen && (
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.94, y: -6 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.94, y: -6 }}
+                  transition={{ duration: 0.15 }}
+                  style={{
+                    position: "absolute",
+                    top: "calc(100% + 8px)",
+                    right: 0,
+                    zIndex: 100,
+                    width: "200px",
+                    background: "#FFFFFF",
+                    borderRadius: "14px",
+                    border: "1px solid #E2E8F0",
+                    boxShadow: "0 20px 50px rgba(15,23,42,0.12)",
+                    overflow: "hidden",
+                  }}
+                >
+                  <div style={{ padding: "12px 14px", borderBottom: "1px solid #F1F5F9" }}>
+                    <p style={{ fontSize: "13px", fontWeight: 600, color: "#0F172A" }}>
+                      {user?.username ?? "Administrator"}
+                    </p>
+                    <p style={{ fontSize: "11px", color: "#64748B", marginTop: "2px" }}>
+                      {user?.is_super_admin ? "Super Administrator" : "Administrator"}
+                    </p>
+                  </div>
+                  {[
+                    { label: "Profile Settings", path: "/settings" },
+                    { label: "Admin Security", path: "/admin/security" },
+                  ].map((item) => (
+                    <button
+                      key={item.path}
+                      onClick={() => { navigate(item.path); setProfileOpen(false); }}
+                      style={{
+                        display: "block",
+                        width: "100%",
+                        padding: "9px 14px",
+                        textAlign: "left",
+                        background: "none",
+                        border: "none",
+                        fontSize: "13px",
+                        color: "#334155",
+                        cursor: "pointer",
+                        fontFamily: "inherit",
+                        transition: "background 0.12s ease",
+                      }}
+                      className="topbar-dropdown-item"
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
         </div>
-      </div>
-    </header>
+      </header>
+
+      {/* ── Topbar global styles ── */}
+      <style>{`
+        @keyframes topbar-pulse {
+          0%, 100% { opacity: 1; transform: scale(1); }
+          50% { opacity: 0.55; transform: scale(0.85); }
+        }
+        .topbar-profile-btn:hover {
+          background: #F8FAFC !important;
+        }
+        .topbar-dropdown-item:hover {
+          background: #F8FAFC !important;
+          color: #0F172A !important;
+        }
+      `}</style>
+    </>
   );
 }
+
+// ── Shared icon button style ───────────────────────────────────────────────────
+
+const iconBtnStyle: React.CSSProperties = {
+  width: "36px",
+  height: "36px",
+  borderRadius: "9px",
+  border: "1px solid #E2E8F0",
+  background: "#F8FAFC",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  cursor: "pointer",
+  color: "#475569",
+  flexShrink: 0,
+  transition: "all 0.15s ease",
+};

@@ -100,6 +100,12 @@ def mark_read(notification_id: int, db: Session = Depends(get_db)):
     db.commit()
     return {"ok": True}
 
+@router.put("/notifications/{notification_id}/unread")
+def mark_unread(notification_id: int, db: Session = Depends(get_db)):
+    res = db.execute(text("UPDATE notifications_feed SET status='unread' WHERE id=:id"), {"id": notification_id})
+    db.commit()
+    return {"ok": True}
+
 @router.put("/notifications/mark_all_read")
 def mark_all_read(db: Session = Depends(get_db)):
     db.execute(text("UPDATE notifications_feed SET status='read' WHERE status='unread'"))

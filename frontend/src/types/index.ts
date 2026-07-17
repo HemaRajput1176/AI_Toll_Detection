@@ -35,6 +35,11 @@ export type TollMarker = {
   position: [number, number];
   risk: number;
   transactions: string;
+  lane_count?: number;
+  open_lanes?: number;
+  closed_lanes?: number;
+  maintenance_lanes?: number;
+  congested_lanes?: number;
 };
 
 export type CaseRecord = {
@@ -170,6 +175,15 @@ export type DashboardPayload = {
   revenueTrend: ChartPoint[];
   fraudCategories: FraudCategory[];
   tollMarkers: TollMarker[];
+  plazaStats?: {
+    total_plazas: number;
+    online_plazas: number;
+    offline_plazas: number;
+    total_active_lanes: number;
+    congested_lanes: number;
+    highest_revenue_plaza?: { name: string; total_revenue: number } | null;
+    highest_fraud_plaza?: { name: string; total_fraud_cases: number } | null;
+  } | null;
 };
 
 export type SearchSuggestion = {
